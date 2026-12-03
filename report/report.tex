@@ -79,10 +79,22 @@ secondary.  The secondary bus feeds three triplex service drops of
 \texttt{waterheater}.  The house is a thermal host only: heating, cooling,
 auxiliary systems, and implicit end uses are disabled, so the model adds no
 household demand beyond the supplied triplex load and the water heater.
+Fig.~\ref{fig:one_line} summarizes the topology and measurement boundaries.
 
-The transformer candidates are 10, 15, 25, and 37.5\,kVA.  The model default and the four case files use the selected
-\SI{15}{kVA} configuration; the runner overrides the rating for each candidate
-screening run.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{docs/one_line_diagram_tikz.pdf}
+\caption{One-line diagram of the modeled service.  One shared single-phase
+center-tapped transformer feeds three triplex meters over 50, 75, and
+\SI{100}{ft} service drops.  Each meter supplies a household
+\texttt{triplex\_load} and an explicit electric water heater hosted by a
+thermal-only \texttt{house} object with HVAC and implicit appliances disabled.}
+\label{fig:one_line}
+\end{figure*}
+
+The transformer candidates are 10, 15, 25, and 37.5\,kVA.  The model default
+and the four case files use the selected \SI{15}{kVA} configuration; the runner
+overrides the rating for each candidate screening run.
 
 \subsection{Input profiles and conversion}
 The course package supplies pools of 120 one-minute household demand profiles
@@ -183,7 +195,8 @@ service total of \SI{59.043}{kWh/day} and a transformer-input total of
 (\SI{4.060}{kWh/day}).  Element runtime follows the draw: 50, 33, and 55 minutes
 per day for houses 1, 2, and 3.  Tank temperatures remain between
 118.663\,$^\circ$F and 121.973\,$^\circ$F, consistent with the
-2\,$^\circ$F dead band around the setpoint.
+2\,$^\circ$F dead band around the setpoint.  Fig.~\ref{fig:demand} shows the
+daily demand components, and Fig.~\ref{fig:wh} shows the water-heater response.
 
 \begin{figure*}[t]
 \centering
@@ -193,15 +206,6 @@ and transformer demand for the constant-power case at \SI{15}{kVA}.  The
 transformer input exceeds the sum of the service meters by the losses inside the
 transformer and service-drop boundary.}
 \label{fig:demand}
-\end{figure*}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.94\textwidth]{figures/water_heaters_constant_power.png}
-\caption{Water-heater electrical power, tank temperature, and water draw for the
-three houses.  Draw events depress tank temperature and trigger element
-operation; the element cycles around the 120\,$^\circ$F setpoint.}
-\label{fig:wh}
 \end{figure*}
 
 \subsection{ZIP comparison}
@@ -227,30 +231,33 @@ duration is zero for the selected rating.
 \centering
 \caption{ZIP comparison at the selected \SI{15}{kVA} rating.}
 \label{tab:zip}
-\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lrrrrr@{}}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Case & Peak & Loading & Min $V$ & Energy & Loss \\
- & (kVA) & (\%) & (p.u.) & (kWh) & (kWh) \\
+Case & Peak & Loading & Min $V$ & Max $V$ & Energy & Overload \\
+ & (kVA) & (\%) & (p.u.) & (p.u.) & (kWh) & (min) \\
 \midrule
-P & 10.485 & 69.901 & 0.98296 & 59.227 & 0.184 \\
-I & 10.396 & 69.303 & 0.98317 & 58.947 & 0.182 \\
-Z & 10.287 & 68.578 & 0.98337 & 58.670 & 0.180 \\
-Mixed & 10.375 & 69.167 & 0.98319 & 58.919 & 0.182 \\
+P & 10.485 & 69.901 & 0.98296 & 0.99788 & 59.227 & 0 \\
+I & 10.396 & 69.303 & 0.98317 & 0.99788 & 58.947 & 0 \\
+Z & 10.287 & 68.578 & 0.98337 & 0.99788 & 58.670 & 0 \\
+Mixed & 10.375 & 69.167 & 0.98319 & 0.99788 & 58.919 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Transformer selection}
 Table~\ref{tab:candidates} gives the worst case across the four ZIP cases for
-each candidate.  The \SI{10}{kVA} unit fails loading in every case: its first
+each candidate; the full 16-run table is in \texttt{results.txt} and
+\texttt{outputs/analysis/candidate\_comparison.csv}.  The \SI{10}{kVA} unit
+fails loading in every case: its first
 one-minute exceedance is at 06:24, and its peak reaches \num{104.967}\% in the
 constant-power case.  Its minimum voltage is \num{0.97456} p.u., so voltage is
 not the binding criterion.  The \SI{15}{kVA} unit peaks at \num{69.901}\% and
 keeps the minimum voltage at \num{0.98296} p.u., leaving a
 \num{30.1}-percentage-point loading margin.  The 25 and 37.5\,kVA
 units also pass but are larger than necessary.
+Fig.~\ref{fig:candidates} plots the loading and voltage screening results.
 
 The maximum coincident transformer-input apparent demand in the \SI{15}{kVA} ZIP
 runs is \SI{10.485}{kVA}; the maximum over all candidate runs is
@@ -282,23 +289,6 @@ Rating & Peak load & Min $V$ & Overload & Pass \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\begin{figure*}[t]
-\centering
-\begin{subfigure}{0.48\textwidth}
-\includegraphics[width=\textwidth]{figures/candidate_loading.png}
-\caption{Peak loading.}
-\end{subfigure}
-\hfill
-\begin{subfigure}{0.48\textwidth}
-\includegraphics[width=\textwidth]{figures/candidate_voltage.png}
-\caption{Minimum voltage.}
-\end{subfigure}
-\caption{Candidate screening across the four ZIP cases.  The dashed lines mark
-the \SI{100}{\%} loading and \num{0.95} p.u. limits.  The \SI{10}{kVA} candidate
-crosses the loading limit; the \SI{15}{kVA} candidate passes with margin.}
-\label{fig:candidates}
-\end{figure*}
 
 \subsection{Limitations}
 The conclusion applies to one simulated day and to the selected profiles; it
@@ -347,5 +337,36 @@ Pacific Northwest National Laboratory, ``Residential module: water heater
 model,'' GridLAB-D documentation, 2026. [Online]. Available:
 \url{https://gridlab-d.readthedocs.io/en/latest/Residential/}
 \end{thebibliography}
+
+\clearpage
+\onecolumn
+\section*{Appendix: Supplementary Figures}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/water_heaters_constant_power.png}
+\caption{Water-heater electrical power, tank temperature, and water draw for the
+three houses.  Draw events depress tank temperature and trigger element
+operation; the element cycles around the 120\,$^\circ$F setpoint.}
+\label{fig:wh}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\includegraphics[width=\textwidth]{figures/candidate_loading.png}
+\caption{Peak loading.}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.48\textwidth}
+\includegraphics[width=\textwidth]{figures/candidate_voltage.png}
+\caption{Minimum voltage.}
+\end{subfigure}
+\caption{Candidate screening across the four ZIP cases.  The dashed lines mark
+the \SI{100}{\%} loading and \num{0.95} p.u. limits.  The \SI{10}{kVA} candidate
+crosses the loading limit; the \SI{15}{kVA} candidate passes with margin.}
+\label{fig:candidates}
+\end{figure}
+
 
 \end{document}

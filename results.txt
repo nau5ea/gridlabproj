@@ -100,12 +100,12 @@ All four cases use the same household profiles, water draws, water-heater
 settings, initial tank state, and network.  Only the ZIP fractions on the three
 triplex_load objects change.
 
-| Case               | Peak transformer input (kVA) | Peak loading (%) | Peak time | Min leg voltage (p.u.) | Max leg voltage (p.u.) | Transformer energy (kWh/day) | Service energy (kWh/day) | Loss energy (kWh/day) |
-|--------------------|-----------------------------:|-----------------:|-----------|-----------------------:|-----------------------:|-----------------------------:|-------------------------:|----------------------:|
-| constant power     | 10.485                       | 69.901           | 06:29     | 0.98296                | 0.99788                | 59.227                       | 59.043                   | 0.1840                |
-| constant current   | 10.396                       | 69.303           | 06:27     | 0.98317                | 0.99788                | 58.947                       | 58.765                   | 0.1821                |
-| constant impedance | 10.287                       | 68.578           | 06:29     | 0.98337                | 0.99788                | 58.670                       | 58.490                   | 0.1801                |
-| mixed (30/30/40)   | 10.375                       | 69.167           | 06:27     | 0.98319                | 0.99788                | 58.919                       | 58.737                   | 0.1818                |
+| Case               | Peak transformer input (kVA) | Peak loading (%) | Peak time | Min leg voltage (p.u.) | Max leg voltage (p.u.) | Transformer energy (kWh/day) | Service energy (kWh/day) | Loss energy (kWh/day) | Overload (min) |
+|--------------------|-----------------------------:|-----------------:|-----------|-----------------------:|-----------------------:|-----------------------------:|-------------------------:|----------------------:|---------------:|
+| constant power     | 10.485                       | 69.901           | 06:29     | 0.98296                | 0.99788                | 59.227                       | 59.043                   | 0.1840                | 0              |
+| constant current   | 10.396                       | 69.303           | 06:27     | 0.98317                | 0.99788                | 58.947                       | 58.765                   | 0.1821                | 0              |
+| constant impedance | 10.287                       | 68.578           | 06:29     | 0.98337                | 0.99788                | 58.670                       | 58.490                   | 0.1801                | 0              |
+| mixed (30/30/40)   | 10.375                       | 69.167           | 06:27     | 0.98319                | 0.99788                | 58.919                       | 58.737                   | 0.1818                | 0              |
 
 Peak times are 2025-09-01.  Service leg voltages at 15 kVA range from 117.955 V
 to 119.745 V line-to-neutral (235.910 V to 239.490 V line-to-line).

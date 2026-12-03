@@ -343,7 +343,8 @@ silently converted to zero demand.
 ## Report
 
 The final IEEE-style report is in `report/report.pdf`, with LaTeX source in
-`report/report.tex`.  It presents the model, validation, ZIP comparison,
+`report/report.tex`.  It presents the one-line diagram, model, validation, ZIP
+comparison,
 candidate screening, recommendation, and limitations.  Rebuild it with:
 
 ```bash

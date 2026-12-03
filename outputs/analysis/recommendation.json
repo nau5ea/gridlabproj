@@ -1,12 +1,12 @@
 {
-  "recommended_xfmr_kva": 25.0,
-  "next_smaller_xfmr_kva": 15.0,
+  "recommended_xfmr_kva": 15.0,
+  "next_smaller_xfmr_kva": 10.0,
   "next_smaller_first_limiting_condition": {
-    "xfmr_kva": 15.0,
+    "xfmr_kva": 10.0,
     "case": "constant_current",
-    "condition": "loading: first exceedance 2025-09-01 05:55:00",
-    "peak_loading_pct": 128.146,
-    "min_voltage_pu": 0.97432
+    "condition": "loading: first exceedance 2025-09-01 06:24:00",
+    "peak_loading_pct": 103.621,
+    "min_voltage_pu": 0.97505
   },
   "candidates_tested_kva": [
     10.0,
@@ -15,6 +15,7 @@
     37.5
   ],
   "candidates_passing_all_cases_kva": [
+    15.0,
     25.0,
     37.5
   ],

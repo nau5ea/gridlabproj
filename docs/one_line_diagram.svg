@@ -27,7 +27,7 @@
 <path fill="#fce8c3" stroke="black" d="M557,-241C557,-241 426,-241 426,-241 420,-241 414,-235 414,-229 414,-229 414,-201 414,-201 414,-195 420,-189 426,-189 426,-189 557,-189 557,-189 563,-189 569,-195 569,-201 569,-201 569,-229 569,-229 569,-235 563,-241 557,-241"/>
 <text text-anchor="middle" x="491.5" y="-229" font-family="Helvetica,sans-Serif" font-size="10.00">Shared single&#45;phase</text>
 <text text-anchor="middle" x="491.5" y="-218" font-family="Helvetica,sans-Serif" font-size="10.00">center&#45;tapped transformer</text>
-<text text-anchor="middle" x="491.5" y="-207" font-family="Helvetica,sans-Serif" font-size="10.00">25 kVA, 7200 / 240&#45;120 V</text>
+<text text-anchor="middle" x="491.5" y="-207" font-family="Helvetica,sans-Serif" font-size="10.00">15 kVA, 7200 / 240&#45;120 V</text>
 <text text-anchor="middle" x="491.5" y="-196" font-family="Helvetica,sans-Serif" font-size="10.00">(one of 10, 15, 25, 37.5 kVA)</text>
 </g>
 <!-- source&#45;&gt;xfmr -->

@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Prepare GridLAB-D players from the supplied household demand profiles.
+"""Prepare GridLAB-D players from the supplied household and water-draw profiles.
 
-The course package provides a pool of one-minute household demand profiles in
-``data/input/house_profile_<id>.csv``.  The project model has three houses, so
-this script selects three profiles (the first three available IDs by default),
-validates them, and writes the GridLAB-D player files used by ``glm/model.glm``.
+The course package provides pools of one-minute profiles in ``data/input``:
+
+* ``house_profile_<id>.csv`` -- household real power in kW, excluding water
+  heating;
+* ``water_draw_<id>.csv`` -- hot-water draw in gallons per minute (gpm).
+
+The three-house model uses three household profiles and three distinct water
+draw profiles.  By default the script selects IDs 1, 2, and 3 for both pools, so
+house ``N`` receives ``house_profile_N.csv`` and ``water_draw_N.csv``.  The
+selection is deterministic and is recorded in ``data/selected_profiles.json``.
 
 Units and conversions
 ---------------------
@@ -18,14 +24,9 @@ lagging power factor the conversion is
 
 for a balanced split between the two 120 V legs.
 
-Water draw is read from ``data/input/water_draw.csv`` (a two-column,
-minute-by-minute gpm profile).  Duplicate timestamps are summed because they
-represent simultaneous draw events.  Only one water-draw file is supplied for
-the three-house model; by default the same profile is applied to each water
-heater (``--water-mode shared``).  Use ``--water-mode split`` to treat the file
-as an aggregate three-house draw and divide it equally among the services.  If
-the file is absent, the script falls back to deterministic synthetic draws
-(seed 530) and records that fallback in ``data/selected_profiles.json``.
+The water-draw player drives ``waterheater.water_demand`` directly in gpm; it is
+not an electrical power input.  Missing or invalid inputs are rejected rather
+than silently replaced with zero demand.
 """
 
 from __future__ import annotations
@@ -35,7 +36,6 @@ import json
 import re
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,18 +47,15 @@ PLAYER_DIR = ROOT / "data" / "players"
 DEFAULT_START = pd.Timestamp("2025-09-01 00:00:00")
 PERIODS = 24 * 60 + 1  # inclusive 00:00 through 24:00
 POWER_FACTOR = 0.95
-RANDOM_SEED = 530
 DEFAULT_HOUSE_IDS = (1, 2, 3)
-DEFAULT_WATER_FILE = INPUT_DIR / "water_draw.csv"
-
-# Water-heater draw scale per service for the synthetic fallback.
-WATER_SCALES = (1.0, 1.1, 0.9)
+DEFAULT_WATER_IDS = (1, 2, 3)
 
 
-def available_house_ids(directory: Path) -> list[int]:
+def available_profile_ids(directory: Path, prefix: str) -> list[int]:
+    """Return sorted integer IDs for files named ``<prefix>_<id>.csv``."""
     ids = []
-    for path in directory.glob("house_profile_*.csv"):
-        match = re.fullmatch(r"house_profile_(\d+)\.csv", path.name)
+    for path in directory.glob(f"{prefix}_*.csv"):
+        match = re.fullmatch(rf"{re.escape(prefix)}_(\d+)\.csv", path.name)
         if match:
             ids.append(int(match.group(1)))
     return sorted(ids)
@@ -68,7 +65,8 @@ def read_house_profile(path: Path, start: pd.Timestamp) -> pd.Series:
     """Read and validate one supplied household demand profile."""
     frame = pd.read_csv(path)
     time_column = next(
-        (column for column in frame.columns if column.strip().lower() in {"time", "timestamp"}),
+        (column for column in frame.columns
+         if column.strip().lower() in {"time", "timestamp"}),
         None,
     )
     power_columns = [
@@ -86,7 +84,9 @@ def read_house_profile(path: Path, start: pd.Timestamp) -> pd.Series:
     series = pd.Series(values.to_numpy(), index=timestamps, name=path.stem)
 
     if len(series) != 1440:
-        raise ValueError(f"{path.name}: expected 1440 minute samples, found {len(series)}")
+        raise ValueError(
+            f"{path.name}: expected 1440 minute samples, found {len(series)}"
+        )
     if series.index.has_duplicates:
         raise ValueError(f"{path.name}: duplicate timestamps")
     if not series.index.is_monotonic_increasing:
@@ -107,9 +107,9 @@ def read_house_profile(path: Path, start: pd.Timestamp) -> pd.Series:
 def read_water_draw(path: Path, start: pd.Timestamp) -> tuple[pd.Series, int]:
     """Read, validate, and de-duplicate a minute-by-minute water-draw file.
 
-    The supplied file has no header and two columns: timestamp and gpm.
-    Duplicate timestamps are summed: they represent simultaneous draw events
-    (for example two fixtures in the same minute).
+    The supplied files have no header and two columns: timestamp and gpm.
+    Duplicate timestamps are summed because they represent simultaneous draw
+    events (for example two fixtures in the same minute).
     """
     frame = pd.read_csv(path, header=None, names=["timestamp", "water_gpm"])
     # Tolerate a header row if one is present.
@@ -129,8 +129,8 @@ def read_water_draw(path: Path, start: pd.Timestamp) -> tuple[pd.Series, int]:
             ]
             if time_column is None or len(water_columns) != 1:
                 raise ValueError(
-                    f"{path.name}: expected one time column and one water-gpm column; "
-                    f"found {list(frame.columns)}"
+                    f"{path.name}: expected one time column and one water-gpm "
+                    f"column; found {list(frame.columns)}"
                 )
             frame = frame.rename(columns={time_column: "timestamp",
                                           water_columns[0]: "water_gpm"})
@@ -159,33 +159,6 @@ def read_water_draw(path: Path, start: pd.Timestamp) -> tuple[pd.Series, int]:
     return series, duplicate_count
 
 
-def water_profile(index: int, start: pd.Timestamp, seed: int) -> pd.Series:
-    """Create a deterministic synthetic water draw for one service."""
-    rng = np.random.default_rng(seed + index)
-    t = np.linspace(0.0, 24.0, PERIODS)
-    scale = WATER_SCALES[index - 1]
-    draws = np.zeros_like(t)
-
-    def add_draw(center: float, duration: float, gpm: float) -> None:
-        edge = 0.5 / 60.0
-        left = np.clip((t - (center - duration / 2.0)) / edge, 0.0, 1.0)
-        right = np.clip(((center + duration / 2.0) - t) / edge, 0.0, 1.0)
-        draws[:] += gpm * np.minimum(left, right)
-
-    # Morning shower and evening household draws, plus shorter daytime draws.
-    add_draw(6.8 + 0.25 * (index % 3), rng.uniform(7.0, 11.0) / 60.0, 1.9 * scale)
-    add_draw(19.2 + 0.3 * (index % 2), rng.uniform(5.0, 9.0) / 60.0, 1.5 * scale)
-    for _ in range(5):
-        add_draw(
-            rng.uniform(7.0, 22.0),
-            rng.uniform(1.0, 4.0) / 60.0,
-            rng.uniform(0.5, 1.2) * scale,
-        )
-    # A small continuous draw keeps the tank from sitting perfectly idle.
-    draws += 0.003 * (1.0 + np.sin(2 * np.pi * t / 12.0))
-    return pd.Series(draws, index=pd.date_range(start, periods=PERIODS, freq="1min"))
-
-
 def write_player_load(path: Path, demand_kw: pd.Series) -> None:
     values_va = demand_kw.to_numpy() * 1000.0 / 2.0 / POWER_FACTOR
     lines = ["# timestamp,base_power_1_VA,base_power_2_VA"]
@@ -201,34 +174,42 @@ def write_player_water(path: Path, water_gpm: pd.Series) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def parse_ids(text: str, label: str) -> list[int]:
+    values = [int(value) for value in text.split(",") if value.strip()]
+    if len(values) != 3:
+        raise SystemExit(f"Exactly three {label} are required; got {values}.")
+    if len(set(values)) != 3:
+        raise SystemExit(f"The three {label} must be distinct; got {values}.")
+    return values
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--house-ids",
         default=",".join(str(value) for value in DEFAULT_HOUSE_IDS),
-        help="Comma-separated profile IDs from data/input (default: 1,2,3).",
+        help="Comma-separated household profile IDs from data/input (default: 1,2,3).",
+    )
+    parser.add_argument(
+        "--water-ids",
+        default="",
+        help=(
+            "Comma-separated water-draw profile IDs from data/input. "
+            "Default: use the same IDs as --house-ids."
+        ),
+    )
+    parser.add_argument(
+        "--water-files",
+        default="",
+        help=(
+            "Optional comma-separated water-draw paths, one per house, instead "
+            "of --water-ids."
+        ),
     )
     parser.add_argument(
         "--start",
         default=DEFAULT_START.strftime("%Y-%m-%d %H:%M:%S"),
         help="Simulation start timestamp (default: 2025-09-01 00:00:00).",
-    )
-    parser.add_argument("--seed", type=int, default=RANDOM_SEED,
-                        help="Seed for the synthetic water-draw fallback (default: 530).")
-    parser.add_argument(
-        "--water-file",
-        default=str(DEFAULT_WATER_FILE),
-        help="Water-draw CSV (default: data/input/water_draw.csv).",
-    )
-    parser.add_argument(
-        "--water-mode",
-        choices=("shared", "split"),
-        default="shared",
-        help=(
-            "shared: apply the supplied profile to every water heater; "
-            "split: treat it as an aggregate three-house draw and divide equally "
-            "(default: shared)."
-        ),
     )
     args = parser.parse_args()
 
@@ -238,70 +219,75 @@ def main() -> None:
             f"This model clock is fixed to {DEFAULT_START}; got --start {start}."
         )
 
-    ids = [int(value) for value in args.house_ids.split(",") if value.strip()]
-    if len(ids) != 3:
-        raise SystemExit("Exactly three house profiles are required by the three-house model.")
-    available = set(available_house_ids(INPUT_DIR))
-    missing = [house_id for house_id in ids if house_id not in available]
-    if missing:
-        raise SystemExit(f"Missing house profile IDs in {INPUT_DIR}: {missing}")
+    house_ids = parse_ids(args.house_ids, "house profile IDs")
+    available_houses = set(available_profile_ids(INPUT_DIR, "house_profile"))
+    missing_houses = [value for value in house_ids if value not in available_houses]
+    if missing_houses:
+        raise SystemExit(
+            f"Missing house profile IDs in {INPUT_DIR}: {missing_houses}"
+        )
+
+    if args.water_files and args.water_ids:
+        raise SystemExit("Use either --water-ids or --water-files, not both.")
+
+    if args.water_files:
+        water_paths = []
+        for value in args.water_files.split(","):
+            if not value.strip():
+                continue
+            path = Path(value.strip()).expanduser()
+            water_paths.append(path if path.is_absolute() else ROOT / path)
+        if len(water_paths) != 3:
+            raise SystemExit(
+                f"Exactly three water-draw files are required; got {len(water_paths)}."
+            )
+        if len({path.resolve() for path in water_paths}) != 3:
+            raise SystemExit("The three water-draw files must be distinct.")
+    else:
+        water_ids = (
+            parse_ids(args.water_ids, "water-draw profile IDs")
+            if args.water_ids
+            else list(house_ids)
+        )
+        available_water = set(available_profile_ids(INPUT_DIR, "water_draw"))
+        missing_water = [value for value in water_ids if value not in available_water]
+        if missing_water:
+            raise SystemExit(
+                f"Missing water-draw profile IDs in {INPUT_DIR}: {missing_water}"
+            )
+        water_paths = [
+            INPUT_DIR / f"water_draw_{value}.csv" for value in water_ids
+        ]
+
+    for path in water_paths:
+        if not path.exists():
+            raise SystemExit(f"Water-draw file not found: {path}")
 
     SELECTED_DIR.mkdir(parents=True, exist_ok=True)
     PLAYER_DIR.mkdir(parents=True, exist_ok=True)
 
-    water_path = Path(args.water_file)
-    if not water_path.is_absolute():
-        water_path = ROOT / water_path
-    duplicate_count = 0
-    if water_path.exists():
-        water_base, duplicate_count = read_water_draw(water_path, start)
-        if args.water_mode == "split":
-            water_base = water_base / 3.0
-        water_source = str(water_path.relative_to(ROOT))
-        water_note = (
-            "supplied water_draw.csv; duplicate timestamps summed; "
-            + ("same profile applied to all three water heaters"
-               if args.water_mode == "shared"
-               else "aggregate profile divided equally among the three water heaters")
-        )
-    else:
-        water_base = None
-        water_source = (
-            "synthetic fallback: no water-draw file found; "
-            f"deterministic draws seed {args.seed}"
-        )
-        water_note = water_source
-        print(f"WARNING: {water_path} not found; using synthetic water draws.")
-
     metadata = {
         "selection_rule": (
-            "first three available house_profile_<id>.csv files in data/input"
+            "house N <- house_profile_<id>.csv and water_draw_<id>.csv for the "
+            "three selected IDs"
         ),
-        "selected_house_ids": ids,
+        "selected_house_ids": house_ids,
         "source_dir": "data/input",
         "simulation_start": str(start),
         "periods": PERIODS,
         "power_factor": POWER_FACTOR,
         "conversion": "base_power_1 = base_power_2 = demand_kw*1000/2/0.95 VA",
-        "water_source": water_source,
-        "water_assignment": water_note,
-        "water_mode": args.water_mode if water_base is not None else "synthetic",
-        "water_duplicate_timestamps_summed": duplicate_count,
-        "water_total_gal": (
-            round(float(water_base.sum()), 6) if water_base is not None else None
+        "water_assignment": (
+            "one distinct supplied water-draw profile per water heater; "
+            "water_demand is driven in gpm"
         ),
+        "water_files": [str(path.relative_to(ROOT)) for path in water_paths],
         "houses": {},
     }
 
-    if water_base is not None:
-        print(
-            f"water draw: {water_source}  mode={args.water_mode}  "
-            f"total={water_base.sum():.3f} gal/day  "
-            f"peak={water_base.max():.3f} gpm  "
-            f"duplicates summed={duplicate_count}"
-        )
-
-    for service, house_id in enumerate(ids, start=1):
+    for service, (house_id, water_path) in enumerate(
+        zip(house_ids, water_paths), start=1
+    ):
         source = INPUT_DIR / f"house_profile_{house_id}.csv"
         demand = read_house_profile(source, start)
         # The supplied files end at 23:59.  Add the closing 24:00 sample so the
@@ -311,13 +297,11 @@ def main() -> None:
             pd.Series([demand.iloc[-1]], index=[start + pd.Timedelta(days=1)]),
         ])
 
-        if water_base is None:
-            water = water_profile(service, start, args.seed)
-        else:
-            water = pd.concat([
-                water_base,
-                pd.Series([0.0], index=[start + pd.Timedelta(days=1)]),
-            ])
+        water_base, duplicate_count = read_water_draw(water_path, start)
+        water = pd.concat([
+            water_base,
+            pd.Series([0.0], index=[start + pd.Timedelta(days=1)]),
+        ])
 
         # Keep a normalized copy of the selected inputs alongside the players.
         pd.DataFrame({
@@ -339,12 +323,18 @@ def main() -> None:
             "peak_demand_kw": round(float(demand.max()), 6),
             "daily_energy_kwh": round(float(demand.iloc[:-1].sum() / 60.0), 6),
             "minimum_demand_kw": round(float(demand.min()), 6),
-            "peak_water_gpm": round(float(water.max()), 6),
-            "daily_water_gal": round(float(water.iloc[:-1].sum()), 6),
+            "water_source_file": str(water_path.relative_to(ROOT)),
+            "peak_water_gpm": round(float(water_base.max()), 6),
+            "daily_water_gal": round(float(water_base.sum()), 6),
+            "water_nonzero_minutes": int((water_base > 0).sum()),
+            "water_duplicate_timestamps_summed": duplicate_count,
         }
         print(
             f"house{service}: {source.name}  peak={demand.max():.3f} kW  "
-            f"energy={demand.iloc[:-1].sum() / 60.0:.3f} kWh/day"
+            f"energy={demand.iloc[:-1].sum() / 60.0:.3f} kWh/day  |  "
+            f"{water_path.name}  {water_base.sum():.3f} gal/day  "
+            f"peak={water_base.max():.3f} gpm  "
+            f"duplicates={duplicate_count}"
         )
 
     (ROOT / "data" / "selected_profiles.json").write_text(

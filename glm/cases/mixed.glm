@@ -3,5 +3,5 @@
 #define ZIP_POWER_FRACTION=0.30
 #define ZIP_CURRENT_FRACTION=0.30
 #define ZIP_IMPEDANCE_FRACTION=0.40
-#define XFMR_KVA=25
+#define XFMR_KVA=15
 #include "glm/model.glm"

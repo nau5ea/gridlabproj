@@ -4,9 +4,9 @@
 
 The supplied pool contains 120 one-minute profiles for 2025-09-01:
 `data/input/house_profile_<id>.csv`, with columns `Time` and
-`house power (kW)`.  The three-house model uses the first three IDs.  The
-selection is recorded in `data/selected_profiles.json` and normalized copies are
-written to `data/selected/houseN_demand.csv`.
+`house power (kW)`.  The three-house model uses IDs 1, 2, and 3.  The selection
+is recorded in `data/selected_profiles.json` and normalized copies are written
+to `data/selected/houseN_demand.csv`.
 
 | House | Supplied file | Unit | GridLAB-D object | Property | Conversion used |
 |---|---|---|---|---|---|
@@ -22,27 +22,21 @@ study assumption, not a property inferred from the demand dataset.
 
 ## Water draw
 
-Water draw comes from the supplied `data/input/water_draw.csv`, a headerless
-two-column file (`timestamp`, `water_gpm`).  It has 1445 rows covering 1440
-unique one-minute timestamps; the five duplicate timestamps are simultaneous
-draw events and are summed.  After summation the profile is 83.979 gal/day, with
-65 nonzero draw minutes and a peak of 2.994 gpm.  Normalized copies are written
-to `data/selected/houseN_water.csv`.
+The supplied pool contains 120 one-minute water-draw profiles for 2025-09-01:
+`data/input/water_draw_<id>.csv`, a headerless two-column file
+(`timestamp`, `water_gpm`).  The model uses three distinct files, one per water
+heater.  Normalized copies are written to `data/selected/houseN_water.csv`.
 
-Only one water-draw profile is supplied for the three-house model.  By default
-(`--water-mode shared`) the same profile is applied to each water heater, so each
-service sees 83.979 gal/day and the modeled aggregate is 251.937 gal/day.  The
-alternative `--water-mode split` treats the file as an aggregate three-house draw
-and divides it equally (27.993 gal/day per heater).
-
-| House | Source | Unit | GridLAB-D object | Property | Conversion used |
-|---|---|---|---|---|---|
-| 1 | `data/input/water_draw.csv` | gal/min (gpm) | `wh_1` (`waterheater`) | `water_demand` | none; player supplies gpm directly |
-| 2 | `data/input/water_draw.csv` | gal/min (gpm) | `wh_2` (`waterheater`) | `water_demand` | none |
-| 3 | `data/input/water_draw.csv` | gal/min (gpm) | `wh_3` (`waterheater`) | `water_demand` | none |
+| House | Supplied file | Unit | GridLAB-D object | Property | Daily volume | Peak draw | Nonzero minutes |
+|---|---|---|---|---|---|---|---|
+| 1 | `data/input/water_draw_1.csv` | gal/min (gpm) | `wh_1` (`waterheater`) | `water_demand` | 17.828 gal/day | 0.919 gpm | 40 |
+| 2 | `data/input/water_draw_2.csv` | gal/min (gpm) | `wh_2` (`waterheater`) | `water_demand` | 8.842 gal/day | 0.876 gpm | 39 |
+| 3 | `data/input/water_draw_3.csv` | gal/min (gpm) | `wh_3` (`waterheater`) | `water_demand` | 20.207 gal/day | 0.902 gpm | 63 |
 
 The water-draw profile is not an electrical power input.  It drives the
 water-heater thermal model, which then determines the electrical element demand.
+Each selected file contains the full 1440-minute grid with no duplicate or
+missing timestamps.
 
 ## Water-heater settings (all three houses)
 
@@ -93,7 +87,7 @@ the four cases.
 ## Transformer candidates
 
 The runner tests 10, 15, 25, and 37.5 kVA single-phase center-tapped
-transformers.  The selection criterion is:
+transformers.  The selected rating is 15 kVA.  The selection criterion is:
 
 - transformer-input apparent power at or below 100% of nameplate for every
   one-minute sample in all four ZIP cases;
@@ -102,8 +96,9 @@ transformers.  The selection criterion is:
 
 ## Data status
 
-The household demand profiles and the water-draw profile are the supplied data.
-The simulated day is 2025-09-01, matching both sources.  The main data
-assumption is the water-draw assignment: one supplied profile is shared by all
-three water heaters in the default mode.  See `results.txt` for the split-mode
-sensitivity and the other flagged limitations.
+The household demand profiles and the three water-draw profiles are the supplied
+data.  The simulated day is 2025-09-01, matching both sources.  The selected
+IDs (1, 2, 3) are a documented deterministic choice from the supplied pools;
+the course package does not specify a unique three-house mapping.  See
+`results.txt` and `report/report.pdf` for the final numerical results and
+limitations.

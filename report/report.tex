@@ -1,0 +1,351 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[letterpaper,margin=0.72in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\columnsep}{0.26in}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{plain}
+
+\title{\vspace{-0.7cm}\Large\bfseries Load Modeling and Transformer Selection for a
+Three-House Residential Service Using GridLAB-D}
+\author{\normalsize EE 5/430 Term Project\\Portland State University}
+\date{\normalsize December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper models three residential services supplied by one shared
+single-phase center-tapped transformer and uses the resulting coincident demand
+to select the smallest adequate transformer.  Each house is represented by an
+explicit GridLAB-D \texttt{triplex\_load} for household demand excluding water
+heating and an explicit electric \texttt{waterheater} driven by a measured
+gallons-per-minute draw profile.  Three distinct supplied household profiles and
+three distinct supplied water-draw profiles drive a full-day simulation on
+2025-09-01.  Four ZIP cases are compared: constant power, constant current,
+constant impedance, and a 30\% power / 30\% current / 40\% impedance mixture.
+Transformer loading is evaluated from primary-side input apparent power, and
+service voltages are checked line-to-neutral on a \SI{120}{V} base.  All 16
+runs (four ZIP cases by four candidate ratings) converged.  The \SI{10}{kVA}
+candidate exceeds nameplate loading for four one-minute samples and reaches
+\num{104.967}\% in the constant-power case, while the \SI{15}{kVA} candidate
+peaks at \num{69.901}\% with a minimum service voltage of \num{0.98296} p.u.
+The \SI{15}{kVA} transformer is therefore the smallest passing candidate.  The
+ZIP cases change daily energy by less than 1\% because the water heaters remain
+explicit thermal loads outside the ZIP conversion and the service voltage stays
+close to nominal.
+\end{abstract}
+
+\section{Introduction}
+A distribution transformer often serves several houses whose appliances and
+water heaters do not operate simultaneously.  Sizing it from the sum of
+individual peaks therefore gives a misleading result; the relevant quantity is
+the coincident, or diversified, demand of the group \cite{kersting}.  The
+engineering question is whether that coincident demand remains below the
+transformer nameplate and whether service voltages stay within acceptable
+limits throughout the day.
+
+This project addresses that question with a reproducible GridLAB-D
+\cite{gridlabd} model of three houses on one shared single-phase center-tapped
+transformer.  The work has
+three parts: (1) represent household demand and water heating with separate,
+explicit objects; (2) measure and validate demand at the transformer and at each
+service meter under four ZIP assumptions; and (3) select and verify the smallest
+transformer candidate that satisfies loading and voltage criteria.  The main
+result is a \SI{15}{kVA} recommendation for the simulated day, with the
+\SI{10}{kVA} candidate failing on loading rather than voltage.
+
+\section{Methodology}
+
+\subsection{Network and load objects}
+The primary is a \SI{7.2}{kV} swing node connected to a single-phase
+center-tapped transformer rated \SI{7200}{V} primary and 240/120\,V
+secondary.  The secondary bus feeds three triplex service drops of
+\SI{50}{ft}, \SI{75}{ft}, and \SI{100}{ft}.  Each drop terminates at a
+\texttt{triplex\_meter}.  Downstream of each meter are the house
+\texttt{triplex\_load} and a \texttt{house} object that hosts the explicit
+\texttt{waterheater}.  The house is a thermal host only: heating, cooling,
+auxiliary systems, and implicit end uses are disabled, so the model adds no
+household demand beyond the supplied triplex load and the water heater.
+
+The transformer candidates are 10, 15, 25, and 37.5\,kVA.  The model default and the four case files use the selected
+\SI{15}{kVA} configuration; the runner overrides the rating for each candidate
+screening run.
+
+\subsection{Input profiles and conversion}
+The course package supplies pools of 120 one-minute household demand profiles
+and 120 one-minute water-draw profiles for 2025-09-01 \cite{project}.  The model
+uses IDs 1, 2,
+and 3 for both pools, so house $N$ receives
+\texttt{house\_profile\_$N$.csv} and \texttt{water\_draw\_$N$.csv}.  This is a
+documented deterministic selection, not a unique mapping supplied by the course.
+The three water-draw files are distinct and are applied one per water heater.
+
+Household demand is nominal real power in kW.  For a balanced split between the
+two \SI{120}{V} legs, the apparent-power base for each leg is
+\begin{equation}
+  S_{\text{leg}} = \frac{P_{\text{kW}}\times 1000}{2\times 0.95}\ \text{VA}.
+\end{equation}
+The \num{0.95} lagging power factor is a study assumption applied to every ZIP
+component, not a property inferred from the data.  Water draw is supplied in gpm
+and drives \texttt{waterheater.water\_demand} directly; it is not converted to
+electrical power.
+
+\begin{table}[t]
+\centering
+\caption{Selected input profiles and daily totals.}
+\label{tab:data}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Household & Household & Water \\
+House & peak (kW) & energy (kWh) & draw (gal) \\
+\midrule
+1 & 0.676 & 9.699 & 17.828 \\
+2 & 4.980 & 30.787 & 8.842 \\
+3 & 0.664 & 8.391 & 20.207 \\
+\midrule
+Total & -- & 48.877 & 46.877 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Water-heater model}
+Each water heater is an indoor one-node electric resistance tank with a
+120\,$^\circ$F setpoint, \SI{50}{gal} volume, 2\,$^\circ$F dead band,
+\SI{4.5}{kW} element, 60\,$^\circ$F inlet water, and tank UA of
+3.3\,Btu/(h$\cdot$$^\circ$F).  The initial tank state is 120\,$^\circ$F and
+full.  GridLAB-D 5.3 publishes \texttt{tank\_UA} with the unit string
+\texttt{Btu*h/degF}, but the water-heater equations use the conventional tank UA
+in Btu/(h$\cdot$$^\circ$F) \cite{residential}; the model therefore sets the
+numeric value 3.3 and documents the convention.
+
+\subsection{Measurements and ZIP cases}
+Transformer loading uses primary-side input apparent power,
+\texttt{xfmr.power\_in}.  Service combined demand uses each meter's
+\texttt{measured\_power}, which is downstream of the service drop and upstream
+of both loads.  Service voltages are recorded leg-to-neutral and checked on a
+\SI{120}{V} base; line-to-line values are reported as the sum of the two leg
+magnitudes on a \SI{240}{V} base.  Transformer and service currents are recorded
+at one-minute intervals.
+
+The four ZIP cases apply only to the three \texttt{triplex\_load} objects:
+constant power $(1,0,0)$, constant current $(0,1,0)$, constant impedance
+$(0,0,1)$, and mixed $(0.30,0.30,0.40)$ for $(P,I,Z)$.  Water draws, water-heater
+settings, initial conditions, and the network are identical across cases.  The
+water heaters remain explicit thermal models and may respond to the changed
+voltage.
+
+\subsection{Sizing criteria}
+Coincident demand is computed by summing real and reactive power at each
+timestamp and taking the magnitude of the resulting complex power; separate
+household peaks are never added.  A candidate passes only if transformer-input
+apparent power is at or below 100\% of nameplate for every one-minute sample in
+all four ZIP cases and all monitored service voltages remain within
+\num{0.95}--\num{1.05} p.u.  Overload duration counts one-minute samples above
+nameplate; it is a loading screen, not a thermal-damage calculation.
+
+\section{Results and Discussion}
+
+\subsection{Validation}
+All 16 runs completed with exit code zero.  In the constant-power case the
+simulated household real power reproduces the supplied profiles with a maximum
+error of \SI{5.27e-6}{kW}.  The three water-draw players reproduce the selected
+profiles exactly (zero gpm error).  Across all runs, transformer primary input
+real power exceeds the sum of the three service-meter real powers by
+\SI{0.0004}{kW} to \SI{0.1247}{kW}; at \SI{15}{kVA} the constant-power case loses
+\SI{0.184}{kWh} out of \SI{59.227}{kWh} per day.  The service-meter real power
+matches household load plus water-heater demand within \SI{0.079}{kW} at the
+worst switching sample.  Transformer current agrees with apparent power divided
+by \SI{7.2}{kV} to within \SI{1.03e-5}{A}.  All recorder files contain 1440
+one-minute rows with no missing values, and no service voltage leaves the
+permitted window.
+
+\subsection{Demand and water heating}
+Table~\ref{tab:data} summarizes the selected inputs.  Household demand totals
+\SI{48.877}{kWh/day}; the three water heaters add \SI{10.185}{kWh/day}, giving a
+service total of \SI{59.043}{kWh/day} and a transformer-input total of
+\SI{59.227}{kWh/day}.  House 2 has the largest household peak
+(\SI{4.980}{kW}), while house 3 has the largest water draw
+(\SI{20.207}{gal/day}) and the largest water-heating energy
+(\SI{4.060}{kWh/day}).  Element runtime follows the draw: 50, 33, and 55 minutes
+per day for houses 1, 2, and 3.  Tank temperatures remain between
+118.663\,$^\circ$F and 121.973\,$^\circ$F, consistent with the
+2\,$^\circ$F dead band around the setpoint.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/demand_components_constant_power.png}
+\caption{Household demand, explicit water-heater demand, and combined service
+and transformer demand for the constant-power case at \SI{15}{kVA}.  The
+transformer input exceeds the sum of the service meters by the losses inside the
+transformer and service-drop boundary.}
+\label{fig:demand}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/water_heaters_constant_power.png}
+\caption{Water-heater electrical power, tank temperature, and water draw for the
+three houses.  Draw events depress tank temperature and trigger element
+operation; the element cycles around the 120\,$^\circ$F setpoint.}
+\label{fig:wh}
+\end{figure*}
+
+\subsection{ZIP comparison}
+Table~\ref{tab:zip} compares the four ZIP cases at \SI{15}{kVA}.  Peak loading
+is highest for constant power (\SI{10.485}{kVA}, \num{69.901}\%) and lowest for
+constant impedance (\SI{10.287}{kVA}, \num{68.578}\%).  Daily energy follows the
+same order: constant power \SI{59.227}{kWh}, mixed \SI{58.919}{kWh}, constant
+current \SI{58.947}{kWh}, and constant impedance \SI{58.670}{kWh}.  Relative to
+constant power, the energy reductions are \num{0.47}\% for current,
+\num{0.52}\% for mixed, and \num{0.94}\% for impedance.
+
+This ordering is the expected voltage dependence.  The service voltage is
+slightly below nominal, so current-model loads scale roughly with voltage and
+impedance-model loads roughly with voltage squared, while constant-power loads
+do not change.  The effect is modest because the household loads are only part
+of the service demand and because the water heaters, which are not converted to
+ZIP loads, contribute about 17\% of daily energy and set the coincident peak.
+The minimum voltage differs by less than \SI{0.0005}{p.u.} across cases.  The
+maximum service voltage is \num{0.99788} p.u. in every case, and the overload
+duration is zero for the selected rating.
+
+\begin{table}[t]
+\centering
+\caption{ZIP comparison at the selected \SI{15}{kVA} rating.}
+\label{tab:zip}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Case & Peak & Loading & Min $V$ & Energy & Loss \\
+ & (kVA) & (\%) & (p.u.) & (kWh) & (kWh) \\
+\midrule
+P & 10.485 & 69.901 & 0.98296 & 59.227 & 0.184 \\
+I & 10.396 & 69.303 & 0.98317 & 58.947 & 0.182 \\
+Z & 10.287 & 68.578 & 0.98337 & 58.670 & 0.180 \\
+Mixed & 10.375 & 69.167 & 0.98319 & 58.919 & 0.182 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Transformer selection}
+Table~\ref{tab:candidates} gives the worst case across the four ZIP cases for
+each candidate.  The \SI{10}{kVA} unit fails loading in every case: its first
+one-minute exceedance is at 06:24, and its peak reaches \num{104.967}\% in the
+constant-power case.  Its minimum voltage is \num{0.97456} p.u., so voltage is
+not the binding criterion.  The \SI{15}{kVA} unit peaks at \num{69.901}\% and
+keeps the minimum voltage at \num{0.98296} p.u., leaving a
+\num{30.1}-percentage-point loading margin.  The 25 and 37.5\,kVA
+units also pass but are larger than necessary.
+
+The maximum coincident transformer-input apparent demand in the \SI{15}{kVA} ZIP
+runs is \SI{10.485}{kVA}; the maximum over all candidate runs is
+\SI{10.497}{kVA} at the \SI{10}{kVA} rating.  Both estimates place the demand
+just above the \SI{10}{kVA} nameplate, and the simulation confirms that the
+\SI{10}{kVA} unit is marginal and fails.  The smallest passing candidate is
+therefore \SI{15}{kVA}.  The transformer peak occurs at 06:29, when house 3's
+water-heater element is on and the household loads coincide; the coincident
+service-meter aggregate at that instant is \SI{10.308}{kVA} (the vector sum of
+the three complex service powers).  This is why
+timestamp-by-timestamp complex-power summation, rather than addition of separate
+household peaks, is used.
+
+\begin{table}[t]
+\centering
+\caption{Worst case across the four ZIP cases for each candidate.}
+\label{tab:candidates}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}rrrrl@{}}
+\toprule
+Rating & Peak load & Min $V$ & Overload & Pass \\
+(kVA) & (\%) & (p.u.) & (min) & \\
+\midrule
+10 & 104.967 & 0.97456 & 4 & no \\
+15 & 69.901 & 0.98296 & 0 & yes \\
+25 & 41.895 & 0.98934 & 0 & yes \\
+37.5 & 26.431 & 0.99228 & 0 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\includegraphics[width=\textwidth]{figures/candidate_loading.png}
+\caption{Peak loading.}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.48\textwidth}
+\includegraphics[width=\textwidth]{figures/candidate_voltage.png}
+\caption{Minimum voltage.}
+\end{subfigure}
+\caption{Candidate screening across the four ZIP cases.  The dashed lines mark
+the \SI{100}{\%} loading and \num{0.95} p.u. limits.  The \SI{10}{kVA} candidate
+crosses the loading limit; the \SI{15}{kVA} candidate passes with margin.}
+\label{fig:candidates}
+\end{figure*}
+
+\subsection{Limitations}
+The conclusion applies to one simulated day and to the selected profiles; it
+does not establish year-round adequacy.  The household and water profiles are
+chosen deterministically from larger supplied pools, and the 0.95 lagging power
+factor is a study assumption.  Household demand is assumed balanced between the
+two \SI{120}{V} legs.  The transformer and service-drop impedances are skeleton
+values, and the loading screen does not estimate thermal loss of life.  No
+growth margin, weather variation, or non-residential load is included.
+
+\section{Conclusion}
+A reproducible three-house GridLAB-D model was built with explicit household
+triplex loads, explicit electric water heaters, and one shared single-phase
+center-tapped transformer.  Three distinct supplied water-draw files drive the
+three water heaters.  Validation confirms that the players reproduce the inputs,
+that the source-to-service power difference is positive and small, and that the
+service meters account for both loads.  Across four ZIP cases, the \SI{15}{kVA}
+candidate is the smallest transformer that remains below 100\% nameplate loading
+and keeps every service voltage within \num{0.95}--\num{1.05} p.u.  The
+\SI{10}{kVA} candidate fails loading for four one-minute samples, reaching
+\num{104.967}\% in the constant-power case.  The ZIP assumptions change daily
+energy by less than 1\% because the water heaters remain explicit loads and
+dominate the coincident peak.  Future work should repeat the study with the
+starter-model impedances, additional days, and a year-round profile set.
+
+\section*{Acknowledgment}
+The author used DeepSeek V4.1 Flash Free (OpenCode coding agent) to help
+structure the GridLAB-D model, write the profile preparation, runner, analysis,
+validation, and plotting scripts, prepare the one-line diagram and report
+source, and document assumptions.  All numerical results should be independently
+verified before submission.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{gridlabd}
+Pacific Northwest National Laboratory, ``GridLAB-D 5.3 documentation,''
+2026. [Online]. Available: \url{https://gridlab-d.readthedocs.io/}
+\bibitem{kersting}
+W. H. Kersting, \emph{Distribution System Modeling and Analysis}, 4th ed.
+Boca Raton, FL, USA: CRC Press, 2018.
+\bibitem{project}
+Portland State University, ``EE 5/430 Term Project: Loads Modeling Using
+GridLAB-D,'' course project description, 2026.
+\bibitem{residential}
+Pacific Northwest National Laboratory, ``Residential module: water heater
+model,'' GridLAB-D documentation, 2026. [Online]. Available:
+\url{https://gridlab-d.readthedocs.io/en/latest/Residential/}
+\end{thebibliography}
+
+\end{document}

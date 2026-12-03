@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import matplotlib
@@ -226,12 +227,27 @@ def plot_candidates() -> list[Path]:
     return outputs
 
 
+def selected_rating(default: float = 15.0) -> float:
+    """Return the recommended rating recorded by analyze.py, if available."""
+    path = ANALYSIS_DIR / "recommendation.json"
+    if path.exists():
+        data = json.loads(path.read_text())
+        if data.get("recommended_xfmr_kva") is not None:
+            return float(data["recommended_xfmr_kva"])
+    return default
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", default="constant_power",
                         choices=ZIP_CASES)
-    parser.add_argument("--xfmr", type=float, default=25.0)
+    parser.add_argument("--xfmr", type=float, default=None,
+                        help=("Transformer rating for the case figures "
+                              "(default: the recommended rating)."))
     args = parser.parse_args()
+
+    if args.xfmr is None:
+        args.xfmr = selected_rating()
 
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     written = [

@@ -17,7 +17,7 @@
 #endif
 
 #ifndef XFMR_KVA
-#define XFMR_KVA=25
+#define XFMR_KVA=15
 #endif
 
 #ifndef ZIP_POWER_FRACTION

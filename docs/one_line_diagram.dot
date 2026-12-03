@@ -4,7 +4,7 @@ digraph three_house_service {
     edge  [fontname="Helvetica", fontsize=9];
 
     source [label="7.2 kV primary source\n(swing node, phase C-N)", fillcolor="#d9e8f5"];
-    xfmr   [label="Shared single-phase\ncenter-tapped transformer\n25 kVA, 7200 / 240-120 V\n(one of 10, 15, 25, 37.5 kVA)", fillcolor="#fce8c3"];
+    xfmr   [label="Shared single-phase\ncenter-tapped transformer\n15 kVA, 7200 / 240-120 V\n(one of 10, 15, 25, 37.5 kVA)", fillcolor="#fce8c3"];
     bus    [label="Secondary bus\n240 / 120 V, 3-wire", fillcolor="#d9e8f5"];
 
     subgraph cluster_services {

@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.sw?
+*~
+
+# Temporary wrapper GLMs written by scripts/run_cases.py
+glm/cases/_run_*.glm
+
+# Large transient recorder output can be regenerated.  Keep the analysis tables,
+# figures, and run manifest under version control if desired.
+outputs/*.csv
+outputs/logs/*.log
+
+# GridLAB-D automatic model dump
+gridlabd.xml
+gridlabd.glm
+
+# LaTeX build by-products
+docs/*.aux
+docs/*.log
+docs/*.out
+report/*.aux
+report/*.log
+report/*.out

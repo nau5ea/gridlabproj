@@ -1,0 +1,44 @@
+The project is complete and verified in /home/buddy/gradschool/530/gridlabproj.
+
+What exists
+- glm/model.glm — shared single-phase center-tapped transformer, secondary bus, three service drops/meters, three explicit triplex_loads, three explicit water heaters, recorders; HVAC and implicit appliances disabled. Default rating 15 kVA.
+- glm/cases/ — four ZIP cases, plus 16 generated candidate wrappers under generated/.
+- data/input/ — 120 supplied one-minute household profiles and 120 water-draw profiles for 2025-09-01.
+- data/selected/ — normalized copies of the three selected house and water profiles (IDs 1, 2, 3).
+- data/players/ — GridLAB-D players: real household demand (VA) and three distinct real water draws (gpm).
+- scripts/ — profile preparation, run harness, analysis, independent validation, plotting, recorder I/O.
+- outputs/analysis/ — 16 run summaries, candidate_comparison.csv, zip_comparison.csv, validation_checks.json, recommendation.json.
+- figures/ — six Task 2/3 plots.
+- docs/ — input assignment table and one-line diagrams (Graphviz and LaTeX/TikZ).
+- report/report.pdf — five-page IEEE-style report with LaTeX source.
+- README.md, requirements.txt, Makefile, .gitignore, results.txt.
+
+Current result
+- All 16 GridLAB-D runs (4 ZIP cases × 4 transformer candidates) completed successfully.
+- Recommended transformer: 15 kVA.
+- 10 kVA fails loading in all ZIP cases (worst 104.967%, 4 overload minutes; first exceedance 06:24).
+- 15 kVA passes: worst loading 69.901%, zero overload minutes, minimum leg voltage 0.98296 p.u.
+- 25 kVA passes: worst loading 41.895%, minimum leg voltage 0.98934 p.u.
+- 37.5 kVA passes: worst loading 26.431%, minimum leg voltage 0.99228 p.u.
+- Peak transformer input across ZIP cases at 15 kVA: 10.287–10.485 kVA.
+- Daily transformer energy: 58.670–59.227 kWh; service energy: 58.490–59.043 kWh.
+
+Data assignment
+- house 1: house_profile_1.csv + water_draw_1.csv
+- house 2: house_profile_2.csv + water_draw_2.csv
+- house 3: house_profile_3.csv + water_draw_3.csv
+The three water-draw files are distinct and applied one per water heater.
+
+Validation
+- Household input reproduction: max error 5.272e-6 kW.
+- Water input reproduction: max error 0.0 gpm.
+- Source-to-service difference: 0.0004–0.1247 kW across all 16 runs.
+- Service-meter component balance: max 0.079 kW at a switching sample.
+- Voltage range: 0.97456–0.99913 p.u.; zero violations.
+- All recorder files: 1440 rows, no NaNs; all runs exit code 0.
+
+Reproduce
+    make all
+    python3 scripts/verify_results.py
+    make diagram
+    make report

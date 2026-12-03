@@ -122,6 +122,10 @@ def case_metrics(case: str, xfmr_kva: float) -> dict:
                 "house": index,
                 "peak_house_kw": float(house_s.real.max() / 1000.0),
                 "peak_house_kva": float(np.abs(house_s).max() / 1000.0),
+                "peak_service_kw": float(service_p_house.max() / 1000.0),
+                "peak_service_kva": float(
+                    np.abs(service["measured_power"].to_numpy()).max() / 1000.0
+                ),
                 "daily_house_energy_kwh": float(house_s.real.sum() / 60.0 / 1000.0),
                 "wh_peak_kw": float(wh["actual_load_kw"].max()),
                 "wh_daily_energy_kwh": wh_energy,
@@ -138,8 +142,8 @@ def case_metrics(case: str, xfmr_kva: float) -> dict:
             }
         )
 
-    peak_service_kw = max(item["peak_house_kw"] for item in house_metrics)
-    peak_service_kva = max(item["peak_house_kva"] for item in house_metrics)
+    peak_service_kw = max(item["peak_service_kw"] for item in house_metrics)
+    peak_service_kva = max(item["peak_service_kva"] for item in house_metrics)
 
     if overload_minutes > 0:
         limiting_condition = f"loading: first exceedance {_first_time(overload_mask, transformer['timestamp'])}"
@@ -267,8 +271,9 @@ def recommendation(comparison: pd.DataFrame) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--xfmr", type=float, default=25.0,
-                        help="Rating used for the ZIP comparison table (default: 25).")
+    parser.add_argument("--xfmr", type=float, default=None,
+                        help=("Rating used for the ZIP comparison table "
+                              "(default: the recommended rating)."))
     args = parser.parse_args()
 
     ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
@@ -298,11 +303,17 @@ def main() -> None:
         pd.json_normalize(metrics_rows, "houses", ["case", "xfmr_kva"]).to_csv(index=False)
     )
 
-    zip_rows = comparison[comparison["xfmr_kva"] == args.xfmr].copy()
+    zip_rating = args.xfmr
+    if zip_rating is None:
+        zip_rating = recommendation(comparison)["recommended_xfmr_kva"]
+    if zip_rating is None:
+        raise SystemExit("No candidate passed all cases; specify --xfmr for the ZIP table.")
+
+    zip_rows = comparison[comparison["xfmr_kva"] == zip_rating].copy()
     if zip_rows.empty:
         available = sorted(comparison["xfmr_kva"].unique())
         raise SystemExit(
-            f"No {args.xfmr:g} kVA runs found for the ZIP table.  "
+            f"No {zip_rating:g} kVA runs found for the ZIP table.  "
             f"Available ratings: {available}"
         )
     zip_rows = zip_rows.sort_values(
@@ -313,7 +324,7 @@ def main() -> None:
     result = recommendation(comparison)
     (ANALYSIS_DIR / "recommendation.json").write_text(json.dumps(result, indent=2) + "\n")
 
-    print("\nZIP comparison at", f"{args.xfmr:g} kVA")
+    print("\nZIP comparison at", f"{zip_rating:g} kVA")
     print(zip_rows[[
         "case", "peak_transformer_kva", "peak_loading_pct",
         "min_voltage_pu", "max_voltage_pu", "transformer_energy_kwh"

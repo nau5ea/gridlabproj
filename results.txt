@@ -1,0 +1,292 @@
+GridLAB-D Simulation Results and Evaluation
+===========================================
+
+Project : EE 5/430 three-house residential load study
+Model   : glm/model.glm (three houses, one shared single-phase center-tapped transformer)
+Simulated day: 2025-09-01 00:00:00 PDT through 2025-09-02 00:00:00 PDT
+GridLAB-D: 5.3.0-20236 (e1841e1e:master) 64-bit LINUX RELEASE
+Workdir : /home/buddy/gradschool/530/gridlabproj
+
+Summary
+-------
+All 16 required runs (4 ZIP cases x 4 transformer candidates) completed with
+exit code 0.  The smallest passing candidate is 15 kVA: worst-case peak loading
+is 69.901% of nameplate, minimum service voltage is 0.98296 p.u., and overload
+duration is zero in every ZIP case.  The next smaller candidate, 10 kVA, fails
+on transformer loading at 104.967% for four one-minute samples.  Its minimum
+voltage is 0.97456 p.u., so voltage is not the binding criterion.
+
+Each water heater is driven by a distinct supplied water-draw file:
+water_draw_1.csv, water_draw_2.csv, and water_draw_3.csv.  The three files are
+applied one per house; they are not shared, split, or synthesized.
+
+1. What was run
+---------------
+The supplied data pool contains 120 one-minute household demand files and 120
+one-minute water-draw files for 2025-09-01.  The three-house model uses IDs 1, 2,
+and 3 deterministically:
+
+    house 1 <- data/input/house_profile_1.csv  + data/input/water_draw_1.csv
+    house 2 <- data/input/house_profile_2.csv  + data/input/water_draw_2.csv
+    house 3 <- data/input/house_profile_3.csv  + data/input/water_draw_3.csv
+
+scripts/prepare_real_profiles.py validates every selected file (1440 one-minute
+rows, full minute grid, no missing or negative values), converts household kW to
+per-leg apparent power in VA, and writes the GridLAB-D players.  Normalized
+copies are in data/selected/, and the selection/conversion record is
+data/selected_profiles.json.
+
+Conversion used for each leg:
+
+    base_power_leg = (demand_kW * 1000 / 2) / 0.95  VA
+
+The 0.95 lagging power factor is a study assumption applied through the
+triplex_load ZIP power-factor properties.  Household demand is assumed balanced
+between the two 120 V legs.
+
+The water-draw player writes waterheater.water_demand directly in gpm.  It is
+not an electrical power input.  The water-heater thermal model converts the draw
+into electrical element demand.
+
+Commands used:
+
+    python3 scripts/prepare_real_profiles.py
+    python3 scripts/run_cases.py --all-candidates
+    python3 scripts/analyze.py
+    python3 scripts/plot_results.py
+    python3 scripts/verify_results.py
+
+or simply:
+
+    make all
+    python3 scripts/verify_results.py
+
+Run manifest: outputs/runs.csv (16 runs, 0 failures).
+Console logs: outputs/logs/*.log.
+Recorder data: outputs/<case>_xfmr<rating>kva_*.csv.
+Analysis: outputs/analysis/.
+Validation: outputs/analysis/validation_checks.json.
+Figures: figures/.
+
+2. Data used
+------------
+Household demand, from the supplied profiles:
+
+| House | Source file                | Peak demand (kW) | Daily energy (kWh) | Minimum (kW) |
+|------:|----------------------------|-----------------:|-------------------:|-------------:|
+| 1     | house_profile_1.csv        | 0.676044         | 9.699055           | 0.287949     |
+| 2     | house_profile_2.csv        | 4.979664         | 30.786646          | 0.563653     |
+| 3     | house_profile_3.csv        | 0.664094         | 8.391480           | 0.179571     |
+
+Water draw, from three distinct supplied profiles:
+
+| House | Source file          | Daily volume (gal/day) | Peak draw (gpm) | Nonzero minutes |
+|------:|----------------------|-----------------------:|----------------:|----------------:|
+| 1     | water_draw_1.csv     | 17.828225              | 0.918641        | 40              |
+| 2     | water_draw_2.csv     | 8.842360               | 0.876093        | 39              |
+| 3     | water_draw_3.csv     | 20.206972              | 0.902337        | 63              |
+
+Each water file contains 1440 unique minute timestamps with no duplicates or
+missing values.  The aggregate modeled draw is 46.877557 gal/day.
+
+The three household profiles total 48.877 kWh/day.  The three explicit water
+heaters add 10.185 kWh/day, for a service-meter total of 59.043 kWh/day and a
+transformer-input total of 59.227 kWh/day in the constant-power case.  The
+0.184 kWh/day difference is transformer and service-drop loss.
+
+3. ZIP comparison at 15 kVA
+---------------------------
+All four cases use the same household profiles, water draws, water-heater
+settings, initial tank state, and network.  Only the ZIP fractions on the three
+triplex_load objects change.
+
+| Case               | Peak transformer input (kVA) | Peak loading (%) | Peak time | Min leg voltage (p.u.) | Max leg voltage (p.u.) | Transformer energy (kWh/day) | Service energy (kWh/day) | Loss energy (kWh/day) |
+|--------------------|-----------------------------:|-----------------:|-----------|-----------------------:|-----------------------:|-----------------------------:|-------------------------:|----------------------:|
+| constant power     | 10.485                       | 69.901           | 06:29     | 0.98296                | 0.99788                | 59.227                       | 59.043                   | 0.1840                |
+| constant current   | 10.396                       | 69.303           | 06:27     | 0.98317                | 0.99788                | 58.947                       | 58.765                   | 0.1821                |
+| constant impedance | 10.287                       | 68.578           | 06:29     | 0.98337                | 0.99788                | 58.670                       | 58.490                   | 0.1801                |
+| mixed (30/30/40)   | 10.375                       | 69.167           | 06:27     | 0.98319                | 0.99788                | 58.919                       | 58.737                   | 0.1818                |
+
+Peak times are 2025-09-01.  Service leg voltages at 15 kVA range from 117.955 V
+to 119.745 V line-to-neutral (235.910 V to 239.490 V line-to-line).
+Transformer primary peak current is 1.46 A, consistent with 10.485 kVA at
+7.2 kV.
+
+ZIP interpretation:
+- Daily energy decreases in the order constant power > mixed > constant current
+  > constant impedance.  Relative to constant power, the differences are
+  -0.47% (current), -0.52% (mixed), and -0.94% (impedance).
+- This is the expected voltage dependence: constant-power loads do not change
+  with voltage, current-model loads scale approximately with voltage, and
+  impedance-model loads scale approximately with voltage squared.  The actual
+  service voltage is slightly below nominal, so the Z case draws the least.
+- Peak loading also decreases slightly in the same order.  The transformer peak
+  is driven by coincident household demand and water-heater element operation,
+  so the explicit water heaters limit the ZIP effect.  Water heating is about
+  17% of daily service energy and is not converted to a ZIP load.
+- The one-minute voltage spread is small (minimum 0.98296 p.u.), so the ZIP
+  energy differences are modest rather than dramatic.
+
+4. Candidate comparison (all four ZIP cases)
+--------------------------------------------
+| Rating (kVA) | ZIP case           | Peak transformer input (kVA) | Peak loading (%) | Min voltage (p.u.) | Max voltage (p.u.) | Overload (min) | Pass? |
+|-------------:|--------------------|-----------------------------:|-----------------:|-------------------:|-------------------:|---------------:|-------|
+| 10           | constant power     | 10.497                       | 104.967          | 0.97456            | 0.99682            | 4              | no    |
+| 10           | constant current   | 10.362                       | 103.621          | 0.97505            | 0.99683            | 4              | no    |
+| 10           | constant impedance | 10.201                       | 102.006          | 0.97552            | 0.99685            | 4              | no    |
+| 10           | mixed              | 10.331                       | 103.313          | 0.97510            | 0.99683            | 4              | no    |
+| 15           | constant power     | 10.485                       | 69.901           | 0.98296            | 0.99788            | 0              | yes   |
+| 15           | constant current   | 10.396                       | 69.303           | 0.98317            | 0.99788            | 0              | yes   |
+| 15           | constant impedance | 10.287                       | 68.578           | 0.98337            | 0.99788            | 0              | yes   |
+| 15           | mixed              | 10.375                       | 69.167           | 0.98319            | 0.99788            | 0              | yes   |
+| 25           | constant power     | 10.474                       | 41.895           | 0.98934            | 0.99871            | 0              | yes   |
+| 25           | constant current   | 10.421                       | 41.683           | 0.98952            | 0.99871            | 0              | yes   |
+| 25           | constant impedance | 10.351                       | 41.403           | 0.98949            | 0.99871            | 0              | yes   |
+| 25           | mixed              | 10.408                       | 41.633           | 0.98947            | 0.99871            | 0              | yes   |
+| 37.5         | constant power     | 9.912                        | 26.431           | 0.99228            | 0.99913            | 0              | yes   |
+| 37.5         | constant current   | 9.880                        | 26.347           | 0.99232            | 0.99913            | 0              | yes   |
+| 37.5         | constant impedance | 9.839                        | 26.238           | 0.99236            | 0.99913            | 0              | yes   |
+| 37.5         | mixed              | 9.873                        | 26.328           | 0.99232            | 0.99913            | 0              | yes   |
+
+Worst-case summary:
+
+| Rating (kVA) | Worst peak loading (%) | Worst min voltage (p.u.) | Worst overload duration (min) | Pass all cases? |
+|-------------:|-----------------------:|-------------------------:|------------------------------:|-----------------|
+| 10           | 104.967                | 0.97456                  | 4                             | no              |
+| 15           | 69.901                 | 0.98296                  | 0                             | yes             |
+| 25           | 41.895                 | 0.98934                  | 0                             | yes             |
+| 37.5         | 26.431                 | 0.99228                  | 0                             | yes             |
+
+Limiting conditions:
+- 10 kVA: transformer loading.  The first one-minute overload sample is at
+  2025-09-01 06:24 in every ZIP case.  Peak loading is 104.967% in the
+  constant-power case.  Minimum voltage is 0.97456 p.u., still above 0.95, so
+  voltage is not the binding criterion.
+- 15 kVA: passes with 30.1 percentage points of loading margin and minimum
+  voltage 0.98296 p.u.
+- 25 kVA: passes with 58.1 percentage points of loading margin and minimum
+  voltage 0.98934 p.u.
+- 37.5 kVA: passes with 73.6 percentage points of loading margin and minimum
+  voltage 0.99228 p.u.
+
+Overload-duration convention: each recorder sample represents the one-minute
+interval beginning at its timestamp; the 1440 samples cover the simulated day.
+This is a nameplate-loading screen, not a transformer thermal-damage
+calculation.
+
+Recommendation for this dataset: 15 kVA.  It is the smallest candidate that
+stays at or below 100% of nameplate in all four ZIP cases and keeps all service
+voltages inside 0.95-1.05 p.u.  The initial estimate uses transformer-input
+apparent power, not secondary demand.  The maximum coincident transformer-input
+apparent demand in the 15 kVA ZIP runs is 10.485 kVA; the maximum over all
+candidate runs is 10.497 kVA at the 10 kVA rating.  Either estimate leaves the
+10 kVA candidate marginal, and the simulation confirms that it fails.  The
+provided candidate set starts at 10 kVA, so no smaller provided candidate exists
+to test.
+
+5. Per-house and water-heater results (constant power, 15 kVA)
+--------------------------------------------------------------
+| House | Household peak (kW) | Service peak (kVA) | Water-heater peak (kW) | Water-heater energy (kWh/day) | Element on (min/day) | Water draw (gal/day) | Tank temperature min/max (degF) | Service peak current (A) |
+|------:|--------------------:|-------------------:|-----------------------:|------------------------------:|---------------------:|---------------------:|--------------------------------:|-------------------------:|
+| 1     | 0.676044            | 5.088              | 4.476                  | 3.691                         | 50                   | 17.828               | 118.663 / 121.568               | 21.41                    |
+| 2     | 4.979662            | 8.930              | 4.471                  | 2.434                         | 33                   | 8.842                | 118.714 / 121.973               | 37.83                    |
+| 3     | 0.664095            | 5.017              | 4.476                  | 4.060                         | 55                   | 20.207               | 118.858 / 121.500               | 21.27                    |
+
+The water heaters cycle around the 120 degF setpoint with the 2 degF dead band.
+Element power is about 4.47 kW, close to the 4.5 kW rating.  Longer draws
+produce more element-on time and more daily energy: house 3 has the largest draw
+(20.207 gal/day) and the most water-heating energy (4.060 kWh/day), while house 2
+has the smallest draw (8.842 gal/day) and the least water-heating energy
+(2.434 kWh/day).  Standby loss keeps some element runtime even at low draw.
+Water-heater energy is about 0.20 kWh/gal for house 1, 0.28 kWh/gal for house 2,
+and 0.20 kWh/gal for house 3, including standby losses.
+
+Peak individual household demand is 4.980 kW (house 2).  The transformer peak is
+10.485 kVA at 06:29, when house 3's water-heater element is on (4.348 kW) and
+the household loads coincide.  The coincident service-meter aggregate at that
+instant is 10.308 kVA (vector sum of the three complex service powers).  Adding
+the three separate household peaks would not
+correctly represent this coincidence, which is why the selection uses
+timestamp-by-timestamp complex-power summation.
+
+6. Validation and numerical checks
+----------------------------------
+The following checks were run by scripts/verify_results.py against all 16 runs:
+
+1. Input reproduction (constant power): simulated household real power matches
+   the supplied input profiles at every minute.  Maximum absolute error is
+   5.272e-6 kW.
+2. Water input reproduction: every water heater receives its selected
+   water_draw_<id>.csv exactly.  Maximum absolute error is 0.0 gpm.
+3. Source-to-service balance: transformer primary input real power minus the sum
+   of the three service-meter real powers is positive at every sample.  Across
+   all 16 runs the difference is 0.0004 to 0.1247 kW.  In the constant-power
+   15 kVA case the maximum difference is 0.0878 kW and the daily energy
+   difference is 0.1840 kWh out of 59.227 kWh (0.31%).
+4. Service-meter balance: service-meter real power equals household triplex load
+   plus water-heater electrical demand to within 0.0790 kW at the worst
+   one-minute sample (a water-heater switching instant).  Daily energy
+   discrepancies are -0.0084, -0.0045, and -0.0063 kWh for houses 1, 2, and 3.
+   These are small and do not indicate double-counted demand.
+5. Transformer current: recorded primary current agrees with apparent power
+   divided by 7.2 kV to within 1.03e-5 A.
+6. Voltage: all 1440 one-minute samples in all 16 runs have service leg voltages
+   between 0.97456 and 0.99913 p.u.  The 15 kVA selected case stays between
+   0.98296 and 0.99788 p.u.  There are zero voltage-limit violations.
+7. Water heaters: element-on samples always have about 4.47 kW demand; off
+   samples have zero demand.  There are zero on/off state mismatches.  Tank
+   temperatures stay between 118.663 and 121.973 degF across all runs.
+8. Completeness: every recorder file has 1440 rows, no NaNs, and timestamps from
+   2025-09-01 00:00 through 2025-09-01 23:59 PDT.
+9. Run status: outputs/runs.csv shows exit code 0 for all 16 runs.  Logs contain
+   no error, fatal, non-convergence, or NaN messages.
+10. Thermal hosts: the house air temperatures drift from 70 degF because HVAC is
+    disabled and the water heaters add internal gain.  This is expected for the
+    specified no-HVAC configuration and does not add electrical load.
+
+7. Assumptions, limitations, and flagged issues
+-----------------------------------------------
+- The course package supplies pools of 120 household and 120 water-draw
+  profiles.  The model uses IDs 1, 2, and 3 for both pools.  This is a
+  documented deterministic choice; the package does not specify a unique
+  three-house mapping.
+- The three water-draw files are used exactly as supplied, one per house.  No
+  aggregate or split reinterpretation is applied.
+- The 0.95 lagging power factor is a study assumption, not an inferred property
+  of the demand data.
+- Household demand is assumed balanced between the two 120 V legs.
+- The water heater uses GridLAB-D's one-node model.  GridLAB-D 5.3 publishes
+  tank_UA with the unit string "Btu*h/degF", but the equations use the
+  conventional tank UA in Btu/(h*degF); the model sets the numeric value 3.3 and
+  documents this convention.
+- The initial tank state is 120 degF and full.  No pre-simulation draw is
+  applied.
+- The transformer and service-drop impedances are skeleton values.  Replace
+  them with the starter-model values if the course package provides them.
+- The study covers one simulated day (2025-09-01).  It does not establish
+  year-round transformer adequacy or account for weather, growth, or
+  non-residential load.
+- The transformer loading screen is based on apparent power at the primary
+  input.  It is not a thermal-damage or loss-of-life calculation.
+
+8. Deliverables
+---------------
+- Working model: glm/model.glm and glm/cases/*.glm.
+- Input data and players: data/input/, data/selected/, data/players/.
+- One-line diagram: docs/one_line_diagram_tikz.tex/.pdf/.png (LaTeX/TikZ)
+  and docs/one_line_diagram.dot/.png/.svg (Graphviz).
+- Input assignment table: docs/input_assignment_table.md.
+- Reproducible runner and analysis: scripts/.
+- Results tables: outputs/analysis/.
+- Figures: figures/.
+- Final report: report/report.pdf.
+- README: README.md.
+
+9. External assistance
+----------------------
+This project was developed with assistance from DeepSeek V4.1 Flash Free
+(OpenCode coding agent).  The AI helped structure the GridLAB-D model, write the
+profile preparation, runner, analysis, validation, and plotting scripts, prepare
+the one-line diagram and report source, and document the assumptions.  All
+numerical results should be independently checked by the student before
+submission.

@@ -53,7 +53,7 @@
   \node[anchor=north west, align=left] at (0.00,8.60) {%
     {\sffamily\bfseries\Large Three-House Service: Transformer, Meters, and Loads}\\[2pt]
     {\sffamily\small EE 5/430 term project --- GridLAB-D one-line diagram
-     (selected transformer: 25\,kVA)}};
+     (selected transformer: 15\,kVA)}};
 
   % --------------------------------------------------------------------------
   % Primary source and shared transformer
@@ -67,7 +67,7 @@
   \node[xfmr] (xs) at (3.20,6.50) {};
   \node[lbl, anchor=north, text width=3.80cm] at (2.88,5.98) {%
     \textbf{xfmr}: single-phase center-tapped\\
-    25\,kVA selected\\
+    15\,kVA selected\\
     candidates 10/15/25/37.5\,kVA\\
     7200\,V / 240--120\,V\\
     loading = \texttt{xfmr.power\_in}};
@@ -124,13 +124,12 @@
     \hyphenpenalty=10000\relax
     \textbf{Notes}\\[2pt]
     $\bullet$ Solid lines are electrical connections.\\
-    $\bullet$ Dashed box is the thermal host house; HVAC and implicit
+    $\bullet$ Dashed box is the house. HVAC and other
       appliances are off.\\
-    $\bullet$ ZIP fractions apply to each \texttt{triplex\_load} only;
-      water heaters remain explicit.\\
-    $\bullet$ Transformer loading is measured at \texttt{xfmr.power\_in}.\\
-    $\bullet$ Service meters record combined triplex-load and water-heater
-      power.\\
+    $\bullet$ ZIP fractions apply to each \texttt{triplex\_load} only\\
+    $\bullet$ Transformer loading is measured at \texttt{xfmr.power\_in}\\
+    $\bullet$ Service meters record combined triplex load and water heater
+      power\\
     $\bullet$ ZIP cases: P, I, Z, and mixed $0.3P+0.3I+0.4Z$.};
 
 \end{tikzpicture}
